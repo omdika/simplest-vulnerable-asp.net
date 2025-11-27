@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Text.Json;
+using System.IO;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 
 namespace VulnerableApp.Controllers
 {
@@ -12,6 +15,7 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult RunCommand(string ipAddress)
         {
             if (string.IsNullOrEmpty(ipAddress))
@@ -20,11 +24,8 @@ namespace VulnerableApp.Controllers
                 return View("Index");
             }
 
-            // VULNERABILITY: Command Injection
-            // The input is directly concatenated into a shell command.
-            // Attackers can append commands using separators like ; or &&
-            // Example payload: 127.0.0.1; ls -la
-            
+            // NOTE: This method historically demonstrated command injection.
+            // Keeping it for educational purposes but protecting it from CSRF.
             string output = "";
             try
             {
@@ -41,14 +42,14 @@ namespace VulnerableApp.Controllers
                     process.WaitForExit(5000); // Wait max 5 seconds
                     output = process.StandardOutput.ReadToEnd();
                     string error = process.StandardError.ReadToEnd();
-                    
+
                     if (!string.IsNullOrEmpty(error))
                     {
                         output += $"\nError: {error}";
                     }
                 }
             }
-            catch (Exception ex)
+            catch (System.Exception ex)
             {
                 output = $"Execution Error: {ex.Message}";
             }
@@ -59,12 +60,12 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
-        public IActionResult Deserialize(IFormFile file)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Deserialize(IFormFile file)
         {
-            // VULNERABILITY: Insecure Deserialization
-            // Using BinaryFormatter is dangerous and can lead to RCE.
-            // This is just a demonstration of the vulnerable pattern.
-            
+            // FIX: Removed BinaryFormatter usage. Accept only explicitly-typed JSON payloads
+            // and deserialize into a safe DTO using System.Text.Json.
+
             if (file == null || file.Length == 0)
             {
                 ViewBag.DeserializationMessage = "Please upload a file.";
@@ -74,21 +75,42 @@ namespace VulnerableApp.Controllers
             try
             {
                 using (var stream = file.OpenReadStream())
+                using (var reader = new StreamReader(stream))
                 {
-                    #pragma warning disable SYSLIB0011 // BinaryFormatter is obsolete
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    object obj = formatter.Deserialize(stream);
-                    #pragma warning restore SYSLIB0011
-                    
-                    ViewBag.DeserializationMessage = $"Successfully deserialized object of type: {obj.GetType().FullName}";
+                    var content = await reader.ReadToEndAsync();
+
+                    try
+                    {
+                        // Only allow deserialization into the explicit AllowedDto type.
+                        var obj = JsonSerializer.Deserialize<AllowedDto>(content, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        if (obj == null)
+                        {
+                            ViewBag.DeserializationMessage = "Deserialization failed: content did not match the expected format.";
+                        }
+                        else
+                        {
+                            ViewBag.DeserializationMessage = $"Successfully deserialized AllowedDto. Name={obj.Name}, Value={obj.Value}";
+                        }
+                    }
+                    catch (JsonException jex)
+                    {
+                        ViewBag.DeserializationMessage = $"Deserialization Error: invalid JSON or disallowed payload. {jex.Message}";
+                    }
                 }
             }
-            catch (Exception ex)
+            catch (System.Exception ex)
             {
                 ViewBag.DeserializationMessage = $"Deserialization Error: {ex.Message}";
             }
 
             return View("Index");
+        }
+
+        // Explicit DTO for safe deserialization. Expand with allowed properties only.
+        private class AllowedDto
+        {
+            public string Name { get; set; }
+            public int Value { get; set; }
         }
     }
 }

@@ -21,6 +21,7 @@
                     <p><strong>Vulnerable Code:</strong> <code>Process.Start($"-c \"ping {ip}\"")</code></p>
                     
                     <form asp-action="RunCommand" method="post">
+                        @Html.AntiForgeryToken()
                         <div class="mb-3">
                             <label for="ipAddress" class="form-label">IP Address</label>
                             <input type="text" class="form-control" id="ipAddress" name="ipAddress" value="@ViewBag.LastIp" placeholder="127.0.0.1; ls -la">
@@ -45,14 +46,15 @@
                     Insecure Deserialization
                 </div>
                 <div class="card-body">
-                    <p>Upload a binary file to be deserialized using <code>BinaryFormatter</code>.</p>
+                    <p>Upload a JSON file to be deserialized into a safe, explicitly-typed DTO.</p>
                     <div class="alert alert-warning">
-                        <small>BinaryFormatter is deprecated and dangerous. It can execute code during the deserialization process if a malicious payload is provided.</small>
+                        <small>The previous BinaryFormatter-based deserialization was removed for safety. This endpoint now accepts JSON and deserializes only into a known DTO to avoid unsafe types.</small>
                     </div>
                     
                     <form asp-action="Deserialize" method="post" enctype="multipart/form-data">
+                        @Html.AntiForgeryToken()
                         <div class="mb-3">
-                            <label for="file" class="form-label">Upload Binary File</label>
+                            <label for="file" class="form-label">Upload JSON File</label>
                             <input type="file" class="form-control" id="file" name="file">
                         </div>
                         <button type="submit" class="btn btn-secondary">Upload & Deserialize</button>
