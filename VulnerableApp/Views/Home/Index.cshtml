@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = "Home Page";
+}
+
+<div class="text-center">
+    <h1 class="display-4">Vulnerable ASP.NET Core Application</h1>
+    <p class="lead">This application demonstrates common security vulnerabilities for educational purposes.</p>
+    <div class="alert alert-danger">
+        <strong>DANGER:</strong> Do not run this application on a public network. It contains intentional security flaws.
+    </div>
+</div>
+
+<div class="row mt-5">
+    <div class="col-md-6">
+        <div class="vulnerability-card">
+            <h3>SQL Injection (SQLi)</h3>
+            <p>Demonstrates how improper handling of user input in SQL queries can lead to unauthorized data access and authentication bypass.</p>
+            <a asp-controller="SqlInjection" asp-action="Index" class="btn btn-primary">Explore SQLi</a>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="vulnerability-card">
+            <h3>Cross-Site Scripting (XSS)</h3>
+            <p>Shows how unvalidated user input can allow attackers to inject malicious scripts into web pages viewed by other users.</p>
+            <a asp-controller="Xss" asp-action="Index" class="btn btn-primary">Explore XSS</a>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="vulnerability-card">
+            <h3>Remote Code Execution (RCE)</h3>
+            <p>Examples of command injection and unsafe deserialization that allow attackers to execute arbitrary code on the server.</p>
+            <a asp-controller="Rce" asp-action="Index" class="btn btn-primary">Explore RCE</a>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="vulnerability-card">
+            <h3>Software Composition Analysis (SCA)</h3>
+            <p>Demonstrates the risks of using outdated or vulnerable third-party libraries and dependencies.</p>
+            <a asp-controller="Sca" asp-action="Index" class="btn btn-primary">Explore SCA</a>
+        </div>
+    </div>
+</div>

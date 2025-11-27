@@ -1,0 +1,63 @@
+@model List<VulnerableApp.Controllers.VulnerablePackageInfo>
+@{
+    ViewData["Title"] = "Software Composition Analysis";
+}
+
+<div class="container">
+    <h2 class="mb-4">Software Composition Analysis (SCA) Demonstration</h2>
+    
+    <div class="alert alert-info">
+        <h5>Educational Context</h5>
+        <p>SCA involves identifying open source components in a codebase and checking them against databases of known vulnerabilities (CVEs). Using outdated or vulnerable libraries can compromise the entire application.</p>
+    </div>
+
+    <div class="card">
+        <div class="card-header bg-secondary text-white">
+            Detected Vulnerable Packages
+        </div>
+        <div class="card-body">
+            <p>This application intentionally includes the following vulnerable NuGet packages:</p>
+            
+            <div class="table-responsive">
+                <table class="table table-striped table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Package Name</th>
+                            <th>Installed Version</th>
+                            <th>CVE ID</th>
+                            <th>Severity</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var pkg in Model)
+                        {
+                            <tr>
+                                <td><strong>@pkg.Name</strong></td>
+                                <td><span class="badge bg-danger">@pkg.Version</span></td>
+                                <td><a href="https://nvd.nist.gov/vuln/detail/@pkg.CveId" target="_blank">@pkg.CveId</a></td>
+                                <td>
+                                    @if (pkg.Severity == "High" || pkg.Severity == "Critical")
+                                    {
+                                        <span class="badge bg-danger">@pkg.Severity</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">@pkg.Severity</span>
+                                    }
+                                </td>
+                                <td>@pkg.Description</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4">
+                <h5>How to Fix</h5>
+                <p>To remediate these vulnerabilities, you would typically update the packages to the latest secure versions using the NuGet Package Manager or CLI:</p>
+                <pre class="bg-light p-3 border">dotnet add package Newtonsoft.Json --version 13.0.3</pre>
+            </div>
+        </div>
+    </div>
+</div>
