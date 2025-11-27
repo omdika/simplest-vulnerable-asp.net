@@ -29,11 +29,13 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult PostComment(string author, string content)
         {
             // VULNERABILITY: Stored XSS
             // The input is saved to the database without sanitization.
             // When displayed later, it will be rendered as raw HTML.
+            // CSRF mitigation: require a valid antiforgery token for state-changing requests.
             
             var comment = new Comment
             {
@@ -48,8 +50,16 @@ namespace VulnerableApp.Controllers
         }
         
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult ClearComments()
         {
+            // Content-Type enforcement: only accept form posts or JSON for state-changing endpoint.
+            var contentType = Request.ContentType ?? string.Empty;
+            if (!(contentType.StartsWith("application/json") || contentType.StartsWith("application/x-www-form-urlencoded")))
+            {
+                return BadRequest("Invalid content type.");
+            }
+
             _context.Comments.RemoveRange(_context.Comments);
             _context.SaveChanges();
             return RedirectToAction("Index");

@@ -47,6 +47,7 @@
                 <div class="card-body">
                     <p>Post a comment containing a script. It will execute for anyone who views this page.</p>
                     <form asp-action="PostComment" method="post">
+                        @Html.AntiForgeryToken()
                         <div class="mb-3">
                             <label for="author" class="form-label">Name</label>
                             <input type="text" class="form-control" id="author" name="author" required>
@@ -59,6 +60,7 @@
                     </form>
                     
                     <form asp-action="ClearComments" method="post" class="mt-2">
+                        @Html.AntiForgeryToken()
                          <button type="submit" class="btn btn-sm btn-secondary">Clear All Comments</button>
                     </form>
 
