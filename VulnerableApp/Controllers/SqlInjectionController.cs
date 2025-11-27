@@ -1,5 +1,8 @@
+using System;
+using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using VulnerableApp.Data;
 using VulnerableApp.Models;
 
@@ -8,10 +11,12 @@ namespace VulnerableApp.Controllers
     public class SqlInjectionController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly ILogger<SqlInjectionController> _logger;
 
-        public SqlInjectionController(ApplicationDbContext context)
+        public SqlInjectionController(ApplicationDbContext context, ILogger<SqlInjectionController> logger)
         {
             _context = context;
+            _logger = logger;
         }
 
         public IActionResult Index()
@@ -20,34 +25,41 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult Login(string username, string password)
         {
-            // VULNERABILITY: SQL Injection
-            // The query is constructed using string concatenation, allowing attackers to manipulate the SQL statement.
-            // Example payload: ' OR '1'='1
-            
-            string query = $"SELECT * FROM Users WHERE Username = '{username}' AND Password = '{password}'";
-            
-            // Note: In a real EF Core app, FromSqlRaw is used for raw queries. 
-            // Even with FromSqlRaw, using string interpolation like this is dangerous.
-            try 
+            // Secure implementation: use parameterized queries via LINQ and validate content type / anti-forgery.
+            if (!Request.HasFormContentType && !(Request.ContentType?.Contains("application/json") ?? false))
             {
-                var user = _context.Users.FromSqlRaw(query).FirstOrDefault();
+                // Reject unexpected content types
+                ModelState.AddModelError(string.Empty, "Unsupported content type.");
+                ViewBag.IsSuccess = false;
+                return View("Index");
+            }
+
+            try
+            {
+                // Use LINQ to avoid raw SQL and SQL injection
+                var user = _context.Users.SingleOrDefault(u => u.Username == username && u.Password == password);
 
                 if (user != null)
                 {
-                    ViewBag.Message = $"Login successful! Welcome, {user.Username}. (Admin: {user.IsAdmin})";
+                    ViewBag.Message = "Login successful.";
                     ViewBag.IsSuccess = true;
+                    ViewBag.IsAdmin = user.IsAdmin;
                 }
                 else
                 {
+                    // Generic message to avoid username enumeration
                     ViewBag.Message = "Invalid username or password.";
                     ViewBag.IsSuccess = false;
                 }
             }
             catch (Exception ex)
             {
-                ViewBag.Message = $"Database Error: {ex.Message}";
+                // Log the exception, but do not reveal details to the user
+                _logger.LogError(ex, "Error during login attempt for user {Username}", username);
+                ViewBag.Message = "An error occurred while processing your request.";
                 ViewBag.IsSuccess = false;
             }
 
@@ -62,19 +74,20 @@ namespace VulnerableApp.Controllers
                 return View("Index");
             }
 
-            // VULNERABILITY: SQL Injection in Search
-            // Allows extracting data using UNION attacks
-            string query = $"SELECT * FROM Users WHERE Username LIKE '%{term}%'";
-            
             try
             {
-                var users = _context.Users.FromSqlRaw(query).ToList();
+                // Use EF functions to safely perform LIKE queries without string concatenation
+                var users = _context.Users
+                    .Where(u => EF.Functions.Like(u.Username, "%" + term + "%"))
+                    .ToList();
+
                 ViewBag.SearchResults = users;
                 ViewBag.SearchTerm = term;
             }
             catch (Exception ex)
             {
-                ViewBag.SearchError = $"Search Error: {ex.Message}";
+                _logger.LogError(ex, "Error during search for term {Term}", term);
+                ViewBag.SearchError = "Search failed.";
             }
 
             return View("Index");
