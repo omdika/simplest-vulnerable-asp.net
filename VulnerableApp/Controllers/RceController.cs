@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Text.Json;
+using System.Text;
 
 namespace VulnerableApp.Controllers
 {
@@ -59,29 +60,59 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult Deserialize(IFormFile file)
         {
-            // VULNERABILITY: Insecure Deserialization
-            // Using BinaryFormatter is dangerous and can lead to RCE.
-            // This is just a demonstration of the vulnerable pattern.
-            
+            // FIX: Replace insecure BinaryFormatter deserialization with safe, explicitly-typed JSON deserialization
+            // - Require anti-forgery token for state-changing requests from browsers
+            // - Enforce strict content-type and a maximum upload size
+            // - Deserialize only into a known, allow-listed DTO (SafePayload)
+
+            const long MaxFileSize = 1 * 1024 * 1024; // 1 MB
+            var allowedContentTypes = new[] { "application/json", "text/json" };
+
             if (file == null || file.Length == 0)
             {
                 ViewBag.DeserializationMessage = "Please upload a file.";
                 return View("Index");
             }
 
+            if (file.Length > MaxFileSize)
+            {
+                ViewBag.DeserializationMessage = "File too large. Maximum allowed size is 1 MB.";
+                return View("Index");
+            }
+
+            // Validate the reported MIME type
+            if (string.IsNullOrEmpty(file.ContentType) || !allowedContentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+            {
+                ViewBag.DeserializationMessage = "Invalid file content type. Only JSON files are accepted.";
+                return View("Index");
+            }
+
             try
             {
                 using (var stream = file.OpenReadStream())
+                using (var reader = new System.IO.StreamReader(stream, Encoding.UTF8))
                 {
-                    #pragma warning disable SYSLIB0011 // BinaryFormatter is obsolete
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    object obj = formatter.Deserialize(stream);
-                    #pragma warning restore SYSLIB0011
-                    
-                    ViewBag.DeserializationMessage = $"Successfully deserialized object of type: {obj.GetType().FullName}";
+                    string json = reader.ReadToEnd();
+
+                    // Explicitly deserialize into the allow-listed DTO only
+                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                    var payload = JsonSerializer.Deserialize<Models.SafePayload>(json, options);
+
+                    if (payload == null)
+                    {
+                        ViewBag.DeserializationMessage = "Deserialization failed: payload was null or invalid.";
+                        return View("Index");
+                    }
+
+                    ViewBag.DeserializationMessage = $"Successfully deserialized SafePayload. Name={payload.Name}, Count={payload.Count}";
                 }
+            }
+            catch (JsonException jex)
+            {
+                ViewBag.DeserializationMessage = $"Deserialization Error: invalid JSON - {jex.Message}";
             }
             catch (Exception ex)
             {
