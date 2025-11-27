@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Text.RegularExpressions;
 using VulnerableApp.Data;
 using VulnerableApp.Models;
 
@@ -22,21 +23,39 @@ namespace VulnerableApp.Controllers
         [HttpGet]
         public IActionResult Reflected(string query)
         {
-            // VULNERABILITY: Reflected XSS
-            // The input 'query' is passed directly to the view and rendered without encoding.
+            // NOTE: Reflected input is assigned to ViewBag.Query but the view now HTML-encodes output.
             ViewBag.Query = query;
             return View("Index", _context.Comments.OrderByDescending(c => c.CreatedAt).ToList());
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult PostComment(string author, string content)
         {
-            // VULNERABILITY: Stored XSS
-            // The input is saved to the database without sanitization.
-            // When displayed later, it will be rendered as raw HTML.
-            
+            // Mitigations:
+            // - Require anti-forgery token to protect against CSRF
+            // - Enforce that the request is a form submission
+            // - Perform basic validation and trimming of inputs
+            // - Remove obvious script tags from the content
+
+            if (!Request.HasFormContentType)
+            {
+                return BadRequest("Invalid content type");
+            }
+
+            author = (author ?? string.Empty).Trim();
+            content = (content ?? string.Empty).Trim();
+
+            // Basic length limits to reduce risk
+            if (author.Length > 100) author = author.Substring(0, 100);
+            if (content.Length > 4000) content = content.Substring(0, 4000);
+
+            // Strip out <script>...</script> blocks (simple heuristic)
+            content = Regex.Replace(content, "(?i)<script.*?>.*?</script>", string.Empty, RegexOptions.Singleline);
+
             var comment = new Comment
             {
+                // Store raw-ish content but rely on HTML-encoding in views when rendering
                 Author = author,
                 Content = content
             };
@@ -48,6 +67,7 @@ namespace VulnerableApp.Controllers
         }
         
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public IActionResult ClearComments()
         {
             _context.Comments.RemoveRange(_context.Comments);
