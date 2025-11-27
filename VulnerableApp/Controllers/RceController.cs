@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Linq;
 
 namespace VulnerableApp.Controllers
 {
@@ -61,27 +61,56 @@ namespace VulnerableApp.Controllers
         [HttpPost]
         public IActionResult Deserialize(IFormFile file)
         {
-            // VULNERABILITY: Insecure Deserialization
-            // Using BinaryFormatter is dangerous and can lead to RCE.
-            // This is just a demonstration of the vulnerable pattern.
-            
+            // FIX: Secure Deserialization
+            // Accept only JSON uploads and deserialize into a known, safe DTO (Models.User).
             if (file == null || file.Length == 0)
             {
                 ViewBag.DeserializationMessage = "Please upload a file.";
                 return View("Index");
             }
 
+            // Only allow JSON content types or files with .json extension
+            var allowedContentTypes = new[] { "application/json", "text/json", "text/plain" };
+            var fileName = file.FileName ?? string.Empty;
+            if (!allowedContentTypes.Contains(file.ContentType) && !fileName.EndsWith(".json", System.StringComparison.OrdinalIgnoreCase))
+            {
+                ViewBag.DeserializationMessage = "Unsupported file type. Please upload a JSON file.";
+                return View("Index");
+            }
+
             try
             {
-                using (var stream = file.OpenReadStream())
+                using (var reader = new System.IO.StreamReader(file.OpenReadStream()))
                 {
-                    #pragma warning disable SYSLIB0011 // BinaryFormatter is obsolete
-                    BinaryFormatter formatter = new BinaryFormatter();
-                    object obj = formatter.Deserialize(stream);
-                    #pragma warning restore SYSLIB0011
-                    
-                    ViewBag.DeserializationMessage = $"Successfully deserialized object of type: {obj.GetType().FullName}";
+                    var json = reader.ReadToEnd();
+
+                    var options = new System.Text.Json.JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    };
+
+                    var user = System.Text.Json.JsonSerializer.Deserialize<Models.User>(json, options);
+
+                    if (user == null)
+                    {
+                        ViewBag.DeserializationMessage = "Deserialized object was null or invalid.";
+                        return View("Index");
+                    }
+
+                    // Basic validation of required fields
+                    if (string.IsNullOrEmpty(user.Username) || string.IsNullOrEmpty(user.Password))
+                    {
+                        ViewBag.DeserializationMessage = "User object missing required fields.";
+                        return View("Index");
+                    }
+
+                    // Do NOT execute or trust any runtime behavior from the uploaded content.
+                    ViewBag.DeserializationMessage = $"Successfully deserialized User with Username: {System.Net.WebUtility.HtmlEncode(user.Username)}";
                 }
+            }
+            catch (System.Text.Json.JsonException jex)
+            {
+                ViewBag.DeserializationMessage = $"Invalid JSON: {jex.Message}";
             }
             catch (Exception ex)
             {
