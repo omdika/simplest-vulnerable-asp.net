@@ -1,6 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
 using System.Runtime.Serialization.Formatters.Binary;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Net;
+using System.Net.NetworkInformation;
 
 namespace VulnerableApp.Controllers
 {
@@ -12,7 +16,7 @@ namespace VulnerableApp.Controllers
         }
 
         [HttpPost]
-        public IActionResult RunCommand(string ipAddress)
+        public async Task<IActionResult> RunCommand(string ipAddress)
         {
             if (string.IsNullOrEmpty(ipAddress))
             {
@@ -20,31 +24,29 @@ namespace VulnerableApp.Controllers
                 return View("Index");
             }
 
-            // VULNERABILITY: Command Injection
-            // The input is directly concatenated into a shell command.
-            // Attackers can append commands using separators like ; or &&
-            // Example payload: 127.0.0.1; ls -la
-            
             string output = "";
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = "/bin/bash";
-                psi.Arguments = $"-c \"ping -c 1 {ipAddress}\"";
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-
-                using (Process process = Process.Start(psi))
+                // Validate input: allow only IP addresses or safe hostnames (letters, digits, hyphens, dots)
+                if (!IsValidTarget(ipAddress))
                 {
-                    process.WaitForExit(5000); // Wait max 5 seconds
-                    output = process.StandardOutput.ReadToEnd();
-                    string error = process.StandardError.ReadToEnd();
-                    
-                    if (!string.IsNullOrEmpty(error))
+                    output = "Invalid target. Only IP addresses and hostnames with letters, digits, hyphens and dots are allowed.";
+                    ViewBag.CommandOutput = output;
+                    ViewBag.LastIp = ipAddress;
+                    return View("Index");
+                }
+
+                // Use the managed Ping API instead of invoking an external ping binary or shell.
+                using (var ping = new Ping())
+                {
+                    var reply = await ping.SendPingAsync(ipAddress, 5000);
+                    if (reply.Status == IPStatus.Success)
                     {
-                        output += $"\nError: {error}";
+                        output = $"Reply from {reply.Address}: time={reply.RoundtripTime}ms";
+                    }
+                    else
+                    {
+                        output = $"Ping failed: {reply.Status}";
                     }
                 }
             }
@@ -56,6 +58,30 @@ namespace VulnerableApp.Controllers
             ViewBag.CommandOutput = output;
             ViewBag.LastIp = ipAddress;
             return View("Index");
+        }
+
+        /// <summary>
+        /// Validates that the target is either a valid IP address or a safe hostname.
+        /// Hostnames are restricted to labels containing letters, digits and hyphens,
+        /// separated by dots. This rejects any shell metacharacters such as ; & | ` > < $
+        /// </summary>
+        private bool IsValidTarget(string target)
+        {
+            if (string.IsNullOrEmpty(target))
+                return false;
+
+            // Accept literal IP addresses (IPv4/IPv6)
+            if (IPAddress.TryParse(target, out _))
+                return true;
+
+            // Narrow hostname validation: labels with letters/digits/hyphens, separated by dots
+            // Each label must start and end with alphanumeric, may contain hyphens inside.
+            // Total length must not exceed 255 characters.
+            if (target.Length > 255)
+                return false;
+
+            var hostnameRegex = new Regex("^([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)(\\.([a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?))*$", RegexOptions.Compiled);
+            return hostnameRegex.IsMatch(target);
         }
 
         [HttpPost]
