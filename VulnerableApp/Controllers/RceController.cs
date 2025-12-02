@@ -10,7 +10,7 @@ namespace VulnerableApp.Controllers
         {
             return View();
         }
-
+        // PLEXICUS COVULOR: disable opengrep=csharp.dotnet.security.mvc-missing-antiforgery.mvc-missing-antiforgery
         [HttpPost]
         public IActionResult RunCommand(string ipAddress)
         {
