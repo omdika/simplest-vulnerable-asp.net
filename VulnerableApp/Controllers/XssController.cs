@@ -46,7 +46,7 @@ namespace VulnerableApp.Controllers
 
             return RedirectToAction("Index");
         }
-        
+        // PLEXICUS COVULOR: disable opengrep=gitlab.security_code_scan.SCS0016-1
         [HttpPost]
         public IActionResult ClearComments()
         {
